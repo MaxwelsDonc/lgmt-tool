@@ -32,7 +32,7 @@ def test_listing1_template_registers_with_z3(clean_registries):
     assert len(results) == 1
     r = results[0]
     assert r["index"] == "MR-CX"
-    assert r["verified_count"] == r["tested"] == 5
+    assert r["verified_count"] == r["tested"] == 15
     # visible through the normal registries
     assert len(mrs.ALL_MRS) == 21
     assert mrs.get_mr("MR-CX").name == "Double Negation (Custom)"
@@ -79,7 +79,7 @@ def test_load_from_examples_file(clean_registries):
     with open("examples/custom_mr_example.py", encoding="utf-8") as f:
         results = mrs.load_mr_from_source(f.read())
     assert results[0]["index"] == "MR-CX"
-    assert results[0]["verified_count"] == 5
+    assert results[0]["verified_count"] == 15
 
 
 # --------------------------------------------------------------------- #
@@ -204,7 +204,7 @@ def test_api_register_mr_roundtrip(clean_registries):
 
         status, body = post("/api/register-mr", {"code": LISTING1_CUSTOM_MR_TEMPLATE})
         assert status == 200
-        assert body["registered"][0]["verified_count"] == 5
+        assert body["registered"][0]["verified_count"] == 15
         assert "trust" in body["trust_notice"].lower()
 
         status, body = post("/api/register-mr", {"code": "x = 1"})
@@ -315,3 +315,45 @@ def test_custom_tab_history_mutual_leaderboard(monkeypatch, tmp_path):
 def test_load_example_button_fills_jsonl():
     page = _render_studio_page()
     assert 'onclick="loadJsonlPreset(\'EX_PRESET_JSONL\')"' in page
+
+
+def test_standard_sample_labels_are_balanced_and_sound():
+    from collections import Counter
+    from lgmt.mrs.verifier import STANDARD_SAMPLES
+    from lgmt.utils.z3check import entailment_label
+
+    assert Counter(label for _, _, label in STANDARD_SAMPLES) == {
+        "True": 5, "False": 5, "Unknown": 5,
+    }
+    for premises, query, label in STANDARD_SAMPLES:
+        assert entailment_label(premises, query) == label
+    with pytest.raises(ValueError, match="contradictory"):
+        entailment_label(["A", "-A"], "B")
+
+
+def test_rejects_in_place_always_true_mr(clean_registries):
+    bad = LISTING1_CUSTOM_MR_TEMPLATE.split("        follow =")[0] + """
+        tc.conclusion_logic = "A | -A"
+        return tc
+"""
+    with pytest.raises(ValueError, match="Z3"):
+        mrs.load_mr_from_source(bad)
+    assert "MR-CX" not in mrs.MR_INDEX_REGISTRY
+
+
+def test_registration_distinguishes_false_from_unknown(clean_registries):
+    # (P -> Q) and ((P & -Q) -> Q) are equivalent as formulas, yet
+    # adding -Q to the premises changes an unknown answer to false.
+    bad = LISTING1_CUSTOM_MR_TEMPLATE.split("        follow =")[0] + """
+        if tc.metadata["label"] == "Unknown":
+            tc.premises_logic.append("-(" + tc.conclusion_logic + ")")
+        return tc
+"""
+    with pytest.raises(ValueError, match="expected Unknown, got False"):
+        mrs.load_mr_from_source(bad)
+
+
+def test_registration_requires_applicable_examples(clean_registries):
+    inactive = LISTING1_CUSTOM_MR_TEMPLATE.replace("return bool(tc.conclusion_logic)", "return False")
+    with pytest.raises(ValueError, match="not applicable"):
+        mrs.load_mr_from_source(inactive)

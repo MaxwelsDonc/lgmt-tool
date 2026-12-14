@@ -34,17 +34,19 @@ four methods:
         def transform(self, tc: TestCase) -> TestCase:
             ...                            # the follow-up case: (Γ, q) => (Γ', q')
 
-Every custom MR is **verified for logical equivalence with Z3 before it
-can run** (five standard FOL samples; skipped only via ``--no-verify`` —
-:func:`~lgmt.mrs.verifier.verify_mr_equivalence_with_z3`). A relation whose
-follow-up is not provably equivalent is rejected with an error.
+By default :func:`~lgmt.mrs.verifier.verify_mr_equivalence_with_z3`
+checks applicable examples from a set of 15 FOL cases spanning True, False
+and Unknown. Registration requires at least one applicable case. Z3 must
+establish implication equivalence and preservation of the three-valued
+verdict on each applicable example. This check does not establish
+correctness for arbitrary inputs.
 
 Three ways to register
 ----------------------
 
 1. **Web Studio drawer** — in Workflow 3 click ``➕ Register Custom MR``,
    edit the pre-filled template, and press ``Verify with Z3 & Register``.
-   A green bar confirms ``Z3 Equivalence Verified (5/5)`` and the MR
+   A green bar confirms ``Z3 checks passed (15/15 applicable examples)`` and the MR
    joins the category row. *(Executes Python locally — only paste code
    you trust.)*
 2. **CLI file loading** — save the class in a ``.py`` file and pass it to

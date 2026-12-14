@@ -1,25 +1,26 @@
-"""Z3-based equivalence verification for (custom) metamorphic relations.
-
-Each MR is exercised on a fixed battery of standard FOL samples covering
-universal quantification, implication, conjunction/disjunction, negation,
-and biconditionals. For every sample the MR applies to, the follow-up
-must be entailment-equivalent to the source — ``(∧ Γ_s → q_s) ↔ (∧ Γ_f →
-q_f)`` validated with Z3 over universally closed formulas.
-"""
-from typing import Any, Dict, List
+"""Check custom MRs on applicable examples, without claiming a general proof."""
+from copy import deepcopy
+from typing import Any, Dict
 
 from nltk.sem.logic import LogicParser
 
 from lgmt.core.structure import TestCase
-from lgmt.utils.z3check import check_entailment_equivalence
+from lgmt.utils.z3check import check_entailment_equivalence, entailment_label
 
-#: Standard verification samples: (premises, conclusion).
-STANDARD_SAMPLES: List[tuple] = [
-    (["all x.(P(x) -> Q(x))", "P(a)"], "Q(a)"),            # universal + modus ponens
-    (["A & B"], "A | B"),                                  # conjunction -> disjunction
-    (["-(A | B)"], "-A & -B"),                             # De Morgan
-    (["exists x.(R(x) & S(x))", "all x.(S(x) -> T(x))"], "exists x.(R(x) & T(x))"),  # existential
-    (["A <-> B", "A"], "B"),                               # biconditional elimination
+# Each premise set has an entailed query and an independent query.
+# Negating the entailed query supplies the corresponding False case.
+_EXAMPLES = (
+    (("all x.(P(x) -> Q(x))", "P(a)"), "Q(a)", "Q(b)"),
+    (("A & B",), "A | B", "A & C"),
+    (("-(A | B)",), "-A & -B", "-A & -C"),
+    (("exists x.(R(x) & S(x))", "all x.(S(x) -> T(x))"),
+     "exists x.(R(x) & T(x))", "all x.(R(x) -> T(x))"),
+    (("A <-> B", "A"), "B", "B <-> C"),
+)
+STANDARD_SAMPLES = [
+    (premises, query, label)
+    for premises, entailed, independent in _EXAMPLES
+    for query, label in ((entailed, "True"), (f"-({entailed})", "False"), (independent, "Unknown"))
 ]
 
 
@@ -34,16 +35,16 @@ def verify_mr_equivalence_with_z3(mr) -> Dict[str, Any]:
     verified = 0
     tested = 0
     failures = []
-    for premises, conclusion in STANDARD_SAMPLES:
+    for premises, conclusion, label in STANDARD_SAMPLES:
         tc = TestCase(
             premises_logic=list(premises),
             conclusion_logic=conclusion,
             premises_text=list(premises),
             conclusion_text=conclusion,
-            metadata={"label": "True"},
+            metadata={"label": label},
         )
         try:
-            applicable = mr.check_applicability(tc)
+            applicable = mr.check_applicability(deepcopy(tc))
         except Exception as e:
             raise ValueError(
                 f"check_applicability raised on sample {premises!r}: {e}"
@@ -52,7 +53,7 @@ def verify_mr_equivalence_with_z3(mr) -> Dict[str, Any]:
             continue
         tested += 1
         try:
-            follow = mr.transform(tc)
+            follow = mr.transform(deepcopy(tc))
         except Exception as e:
             raise ValueError(f"transform raised on sample {premises!r}: {e}") from e
         # both sides must be well-formed FOL
@@ -72,12 +73,13 @@ def verify_mr_equivalence_with_z3(mr) -> Dict[str, Any]:
             follow.conclusion_logic,
         )
         if verdict == "equivalent":
-            verified += 1
-        else:
-            failures.append(
-                f"sample {premises!r} => {conclusion!r}: Z3 verdict={verdict} "
-                "(follow-up not equivalent / undecided)"
-            )
+            # Equivalent implications alone need not preserve False vs Unknown.
+            actual = entailment_label(follow.premises_logic, follow.conclusion_logic)
+            if actual == label:
+                verified += 1
+                continue
+            verdict = f"expected {label}, got {actual}"
+        failures.append(f"sample {premises!r} => {conclusion!r}: Z3 verdict={verdict}")
     if failures:
         raise ValueError(
             f"MR {getattr(mr, 'index', '?')} failed Z3 equivalence: " + "; ".join(failures)

@@ -3,7 +3,7 @@
 ``build-mgs`` records every follow-up premise/conclusion that the LLM
 re-realized from its transformed FOL formula in
 ``followup_case.metadata["realized_items"]``.  This module replays those
-items through a judge model and asks whether the natural language still
+items (or the bundled benchmark’s translation indices) through a judge model and asks whether the natural language still
 preserves the FOL structure (reuses the FOL2NL_validate prompt).
 """
 import json
@@ -20,13 +20,42 @@ from lgmt.prompts.fol2nl_validate import SYSTEM_PROMPT, get_FOL2NL_validate_prom
 
 def _parse_verdict(raw: str) -> bool:
     obj = json.loads(repair_json(raw.strip().strip("`")))
-    return str(obj.get("label", "")).strip().lower() == "true"
+    label = str(obj.get("label", "")).strip().lower() if isinstance(obj, dict) else ""
+    if label not in ("true", "false"):
+        raise ValueError("Judge response lacks a True/False label")
+    return label == "true"
 
 
 def _realized_items(mg: MetamorphicGroups) -> List[Dict[str, Any]]:
     """Return the re-generated statements recorded for ``mg``'s follow-up."""
-    items = (mg.followup_case.metadata or {}).get("realized_items") or []
-    return [item for item in items if item.get("fol") and item.get("nl")]
+    case = mg.followup_case
+    items = (case.metadata or {}).get("realized_items") or []
+    recorded = [item for item in items if isinstance(item, dict)
+                and item.get("fol") and item.get("nl")]
+    if recorded:
+        return recorded
+
+    # Legacy benchmark: indices refer to the follow-up, not the source.
+    indices = (mg.metadata or {}).get("translation_index")
+    if not isinstance(indices, list):
+        return []
+    seen = set()
+    for index in indices:
+        if index == "conclusion":
+            kind = "conclusion"
+            fol, nl = case.conclusion_logic, case.conclusion_text
+        elif type(index) is int and 0 <= index < min(
+            len(case.premises_logic or []), len(case.premises_text or [])
+        ):
+            kind = f"premise_{index}"
+            fol, nl = case.premises_logic[index], case.premises_text[index]
+        else:
+            logger.warning("Invalid translation index {} for {}", index, mg.metadata.get("mg_id"))
+            continue
+        if kind not in seen and fol and nl:
+            recorded.append({"kind": kind, "fol": fol, "nl": nl})
+            seen.add(kind)
+    return recorded
 
 
 def audit_mgs(
@@ -37,7 +66,7 @@ def audit_mgs(
 ) -> List[Dict[str, Any]]:
     """Audit every re-generated follow-up text for FOL→NL faithfulness.
 
-    Only statements recorded by the realizer (``realized_items``) are
+    Statements recorded in realized_items or legacy translation_index are
     audited: they are the ones whose natural language was written by an
     LLM and therefore may have drifted from the transformed formula.
     Groups built with ``--no-realize`` have no such items and yield no
@@ -52,7 +81,7 @@ def audit_mgs(
     Returns:
         One record per audited item, each with ``mg_id``, ``mr_index``,
         ``kind`` (``"premise_<i>"`` or ``"conclusion"``), ``fol``, ``nl``,
-        a boolean ``valid`` verdict, and ``judge_model``.
+        a nullable boolean ``valid`` verdict, and ``judge_model``.
     """
 
     def _audit_item(mg: MetamorphicGroups) -> List[Dict[str, Any]]:
@@ -69,10 +98,10 @@ def audit_mgs(
                 raw = client.generate(
                     prompt, model=model, context={"task": "validate"}, max_retries=0
                 )
-                valid = _parse_verdict(raw) if raw else False
+                valid = _parse_verdict(raw or "")
             except Exception as e:
                 logger.warning(f"Audit failed | {mg.metadata.get('mg_id')} | {kind}: {e}")
-                valid = False
+                valid = None
             records.append(
                 {
                     "mg_id": mg.metadata.get("mg_id", ""),
@@ -96,11 +125,14 @@ def audit_mgs(
 
 
 def audit_summary(records: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Aggregate audit records into ``total``/``valid``/``fidelity``.
-
-    ``fidelity`` is ``None`` when there is nothing to audit, so callers can
-    distinguish "no re-generated statements" from "0% faithful".
-    """
+    """Exclude failed judge calls from fidelity, retaining the attempted count."""
     total = len(records)
-    valid = sum(1 for r in records if r.get("valid"))
-    return {"total": total, "valid": valid, "fidelity": valid / total if total else None}
+    valid = sum(r.get("valid") is True for r in records)
+    failed = sum(r.get("valid") is None for r in records)
+    judged = total - failed
+    return {
+        "total": total,
+        "valid": valid,
+        "failed": failed,
+        "fidelity": valid / judged if judged else None,
+    }

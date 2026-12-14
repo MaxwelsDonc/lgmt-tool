@@ -454,7 +454,7 @@ def parse_and_normalize_cases(
     conclusion), anything else is treated as an unstructured NL paragraph.
     No ``input_mode`` is needed — the backend decides.
     """
-    from lgmt.utils.labels import canonical_label
+    from lgmt.utils.labels import ground_truth_label
 
     text = (raw_input or "").strip()
     if not text:
@@ -497,11 +497,10 @@ def parse_and_normalize_cases(
                         "conclusion_logic": block_lines[-1],
                         "premises_text": block_lines[:-1],
                         "conclusion_text": block_lines[-1],
-                        "metadata": {"label": "Unknown"},
                     }
                 )
             else:
-                records.append({"raw_text": block, "metadata": {"label": "Unknown"}})
+                records.append({"raw_text": block})
 
     # friendly up-front error when natural language needs a model we don't have
     needs_llm = False
@@ -545,7 +544,7 @@ def parse_and_normalize_cases(
                 conclusion_text=str(obj.get("conclusion_text") or conclusion_logic),
                 metadata={
                     **(obj.get("metadata") or {}),
-                    "label": canonical_label((obj.get("metadata") or {}).get("label")),
+                    "label": ground_truth_label((obj.get("metadata") or {}).get("label")),
                 },
             )
         )

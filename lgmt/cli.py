@@ -143,7 +143,7 @@ def _record_needs_llm_synthesis(r: dict) -> bool:
 
 
 def _load_mr_files(paths) -> None:
-    """Load custom MRs from .py files (Z3-verified) before building/listing."""
+    """Load custom MRs from .py files (Z3 checks on examples) before building/listing."""
     from lgmt.mrs import load_mr_from_source
 
     for path in paths or []:
@@ -152,7 +152,7 @@ def _load_mr_files(paths) -> None:
         for r in results:
             print(
                 f"Loaded custom MR {r['index']}: {r['name']} "
-                f"(Z3-verified {r['verified_count']}/{r['tested']} test formulas)"
+                f"(Z3 checks passed on {r['verified_count']}/{r['tested']} applicable examples)"
             )
 
 
@@ -403,11 +403,13 @@ def cmd_audit(args) -> int:
             "that build-mgs records the statements it re-wrote."
         )
         return 1
+    judged = summary["total"] - summary["failed"]
+    fidelity = f"{summary['fidelity']:.2%}" if judged else "N/A"
     print(
-        f"Fidelity: {summary['valid']}/{summary['total']} "
-        f"({summary['fidelity'] * 100:.2f}%) -> {args.output}"
+        f"Fidelity: {summary['valid']}/{judged} ({fidelity}), "
+        f"mismatches: {judged - summary['valid']}, failed: {summary['failed']} -> {args.output}"
     )
-    return 0
+    return 0 if judged else 1
 
 
 def cmd_demo(args) -> int:
@@ -545,7 +547,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=None,
         help="Path to a Python file defining custom MetamorphicRelation "
-        "subclass(es); verified with Z3 on load. Repeatable.",
+        "subclass(es); checked on examples with Z3 on load. Repeatable.",
     )
     p.add_argument(
         "--mr",
@@ -669,7 +671,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=None,
         help="Path to a Python file defining custom MetamorphicRelation "
-        "subclass(es); verified with Z3 on load. Repeatable.",
+        "subclass(es); checked on examples with Z3 on load. Repeatable.",
     )
     p.set_defaults(func=cmd_list_mrs)
 

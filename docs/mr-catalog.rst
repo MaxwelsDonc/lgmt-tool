@@ -131,5 +131,5 @@ Custom relations
 ----------------
 
 Additional relations subclass
-:class:`~lgmt.core.structure.MetamorphicRelation` and are Z3-verified at
-registration time — see :doc:`/guides/custom-mrs`.
+:class:`~lgmt.core.structure.MetamorphicRelation` and undergo Z3 checks on
+applicable examples at registration — see :doc:`/guides/custom-mrs`.

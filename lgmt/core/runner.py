@@ -24,7 +24,7 @@ from lgmt.prompts.llm_infer import (
     SYS_ZERO_SHOT_DIRECT,
     USER_PROMPT_TEMPLATE,
 )
-from lgmt.utils.labels import canonical_label
+from lgmt.utils.labels import canonical_label, ground_truth_label
 
 # --- Global Resources ---
 RESULT_LOCK = threading.Lock()
@@ -209,15 +209,13 @@ def process_group(
     try:
         source_test_case = mg.source_case
         followup_test_cases = mg.followup_case
-        ground_truth_label = canonical_label(
-            source_test_case.metadata.get("label", "")
-        )
+        truth = ground_truth_label((source_test_case.metadata or {}).get("label"))
 
         base_context = {
             "task": "infer",
             "mr_index": mg.metadata.get("mr_index", ""),
             "mr_name": getattr(mg, "mr_name", ""),
-            "ground_truth": ground_truth_label,
+            "ground_truth": truth,
         }
 
         # 1. Get Responses
@@ -268,7 +266,7 @@ def process_group(
                 "data_source": mg.metadata.get("data_source", ""),
                 "model": model_name,
                 "prompting": prompting,
-                "ground_truth": ground_truth_label,
+                "ground_truth": truth,
                 "source_input": source_input_dict,
                 "followup_input": followup_input_dict,
                 "error": source_error or followup_error,
@@ -287,10 +285,8 @@ def process_group(
         followup_pred_label = canonical_label(followup_response.get("label", ""))
 
         # 3. Calculate metrics
-        source_is_correct = source_pred_label == ground_truth_label
-        followup_is_correct = followup_pred_label == followup_pred_label and (
-            followup_pred_label == ground_truth_label
-        )
+        source_is_correct = None if truth is None else source_pred_label == truth
+        followup_is_correct = None if truth is None else followup_pred_label == truth
         is_consistent = source_pred_label == followup_pred_label
 
         # 4. Construct the result record
@@ -301,7 +297,7 @@ def process_group(
             "data_source": mg.metadata.get("data_source", ""),
             "model": model_name,
             "prompting": prompting,
-            "ground_truth": ground_truth_label,
+            "ground_truth": truth,
             "source_input": source_input_dict,
             "followup_input": followup_input_dict,
             "source_response": {
@@ -334,7 +330,7 @@ def process_group(
             "data_source": mg.metadata.get("data_source", ""),
             "model": model_name,
             "prompting": prompting,
-            "ground_truth": mg.source_case.metadata.get("label", ""),
+            "ground_truth": ground_truth_label((mg.source_case.metadata or {}).get("label")),
             "error": f"{type(e).__name__}: {e}",
             "is_valid": False,
         }

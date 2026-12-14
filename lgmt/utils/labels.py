@@ -9,17 +9,15 @@ _VALID_LABELS = ("True", "False", "Unknown")
 _LEGACY_ALIASES = {"Uncertain": "Unknown"}
 
 
-def canonical_label(label) -> str:
-    """Normalize a raw label to one of ``True`` / ``False`` / ``Unknown``.
-
-    Unrecognized or missing values map to ``Unknown``.
-    """
+def ground_truth_label(label) -> str | None:
+    """Keep absent or unrecognized ground truth separate from logical Unknown."""
     if label is None:
-        return "Unknown"
-    text = str(label).strip()
-    if not text:
-        return "Unknown"
-    text = text[0].upper() + text[1:].lower()
-    if text in _LEGACY_ALIASES:
-        return _LEGACY_ALIASES[text]
-    return text if text in _VALID_LABELS else "Unknown"
+        return None
+    text = str(label).strip().capitalize()
+    text = _LEGACY_ALIASES.get(text, text)
+    return text if text in _VALID_LABELS else None
+
+
+def canonical_label(label) -> str:
+    """Canonicalize a prediction, retaining the legacy Unknown fallback."""
+    return ground_truth_label(label) or "Unknown"

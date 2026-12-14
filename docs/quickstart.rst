@@ -68,4 +68,4 @@ Next steps
   precedence, and API cost expectations.
 - :doc:`guides/custom-cases` — test LGMT on your own domain rules.
 - :doc:`guides/custom-mrs` — extend LGMT with your own metamorphic
-  relation (Z3-verified before it can run).
+  relation (checked with Z3 on applicable examples).

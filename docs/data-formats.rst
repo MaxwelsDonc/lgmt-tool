@@ -83,6 +83,11 @@ One JSON object per line, written by
       "is_valid": true
     }
 
+For unlabeled inputs, ``ground_truth`` and both ``is_correct`` fields are
+``null``. Explicit ``Unknown`` labels are scored normally. MVR uses every
+valid pair (``total``). Accuracy, HDR and FUR use labeled pairs (``pairs``)
+and display N/A for unlabeled runs.
+
 Records that exhausted every retry carry ``"error": "..."`` and
 ``"is_valid": false``; they are excluded from every metric denominator
 and counted under ``failed``.

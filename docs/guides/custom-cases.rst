@@ -59,5 +59,7 @@ transformed FOL, run an independent judge model over the built MGs:
 
     lgmt audit --mgs my_mgs.jsonl --output audit.jsonl --model <judge-model>
 
-Each record of the audit output carries ``fol``, ``nl``, and a boolean
-``valid`` verdict (:func:`~lgmt.core.audit.audit_mgs`).
+The audit reads the recorded realizations or the legacy translation indices
+in the bundled demo and benchmark. Each output record carries ``fol``, ``nl``
+and a ``valid`` verdict. Failed calls and malformed verdicts yield ``null``
+and are excluded from fidelity. See :func:`~lgmt.core.audit.audit_mgs`.

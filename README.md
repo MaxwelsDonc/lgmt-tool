@@ -51,8 +51,8 @@ pipeline.
 - **Logic-grounded.** Metamorphic relations rewrite first-order-logic syntax
   trees and are guarded by Z3, not applied to surface text where meaning can
   silently drift.
-- **Extensible.** A custom MR is a small Python class; it is verified for
-  equivalence on registration and then behaves like the 20 built-in ones.
+- **Extensible.** Register a custom MR as a Python class. Z3 checks it on
+  applicable examples before it joins the 20 built-in relations.
 - **Practical.** CLI and a zero-dependency Web Studio, any OpenAI-compatible
   endpoint (hosted or local), an offline mock mode, and self-contained HTML
   reports with side-by-side FOL/NL diffs and drill-down evidence.
@@ -152,7 +152,7 @@ lgmt web --port 7860
 | Term | Meaning |
 |---|---|
 | **MG** (metamorphic group) | one source case plus its provably equivalent follow-up — the unit LGMT evaluates |
-| **MR** (metamorphic relation) | a logic-law rewrite of the FOL syntax tree (De Morgan, quantifier duality, …) that is verified with Z3 |
+| **MR** (metamorphic relation) | a logic-law rewrite of the FOL syntax tree (De Morgan, quantifier duality, …) checked on examples with Z3 |
 | **MVR ↓** | Metamorphic Violation Rate — fraction of groups where source and follow-up verdicts disagree |
 | **HDR ↓** | Hidden Defect Rate — fraction of groups judged correctly on source but flipped to wrong on follow-up |
 | **FUR ↓** | False Unreported Rate — fraction of groups where both verdicts are wrong yet consistent |
@@ -160,6 +160,12 @@ lgmt web --port 7860
 
 Lower is better for MVR/HDR/FUR; higher is better for Acc_cons. MVR ranks
 consistency alone — pair it with accuracy (Acc_cons) for the combined view.
+
+MVR uses all valid prediction pairs. Accuracy, HDR and FUR use only the
+**Labeled** subset and display **N/A** when valid groups have no labels.
+Omit `metadata.label` for unlabeled cases. An explicit `Unknown` is a scored
+logical verdict. Older results that already stored missing labels as `Unknown`
+need the original inputs to recover the distinction.
 
 ## Example report
 
@@ -266,9 +272,11 @@ lgmt audit --mgs my_mgs.jsonl --output audit.jsonl --model <judge-model>
 ```
 
 Each record carries the FOL formula, the generated sentence, a `valid` verdict,
-and the `judge_model` that produced it. `my_mgs.jsonl` must come from a run
-with realization enabled — groups built with `--no-realize` contain no
-re-generated text and are rejected with an explanatory message.
+and the `judge_model` that produced it. A failed call or unusable verdict gives
+`valid: null` and is excluded from fidelity. The summary reports failures
+separately. The bundled `demo` and `benchmark` files also work via their
+`metadata.translation_index`. A full benchmark audit requests 5,900 judgments.
+Use `--mock consistent` for an offline wiring check only.
 
 ## Custom MRs
 
@@ -305,12 +313,14 @@ class MyMR(MetamorphicRelation):
 ```
 </details>
 
-Every custom MR is verified for logical equivalence with Z3 before it can run
-(five standard FOL samples). Three ways to register it:
+Registration checks custom MRs on applicable examples from 15 FOL cases
+covering True, False and Unknown. Z3 checks implication equivalence and
+preservation of the entailment label. The check covers only the examples
+tested. At least one example must apply.
 
 - **Web Studio drawer** — in Workflow 3 click `➕ Register Custom MR`, edit the
   pre-filled template (the paper's Listing 1), and press *Verify with Z3 &
-  Register*. A green bar confirms `Z3 Equivalence Verified (5/5)`.
+  Register*. A green bar confirms `Z3 checks passed (15/15 applicable examples)`.
   *(Executes Python locally — only paste code you trust.)*
 - **CLI file loading** — pass a `.py` file to any MR-consuming command:
   ```bash
@@ -377,9 +387,9 @@ tools/     MR regression checker — python tools/mr_smoke_compare.py
 <details>
 <summary><b><code>lgmt audit</code> reports “nothing to audit”</b></summary>
 
-The MG file has no `realized_items`. Build it with realization enabled
-(omit `--no-realize`); the bundled `demo`/`benchmark` sets were realized in the
-offline pipeline and do not carry this metadata.
+Check for `followup_case.metadata.realized_items` or legacy
+`metadata.translation_index`. Build groups with realization enabled
+(omit `--no-realize`). Some transformations reuse every sentence.
 </details>
 
 <details>

@@ -22,6 +22,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from lgmt.core.structure import MetamorphicGroups, TestCase
+from lgmt.utils.labels import ground_truth_label
+from lgmt.utils.metrics import format_percent
 
 REFERENCE_PATH = str(Path(__file__).resolve().parent.parent / "data" / "reference_metrics.json")
 REFERENCE_PROMPTING = "zero_cot"
@@ -216,7 +218,9 @@ function lbSort(key){
     if (key === 'model') {
       return LB.dir * a.dataset.model.localeCompare(b.dataset.model);
     }
-    return LB.dir * (parseFloat(a.dataset[key]) - parseFloat(b.dataset[key]));
+    var x = parseFloat(a.dataset[key]), y = parseFloat(b.dataset[key]);
+    if (isNaN(x) || isNaN(y)) return Number(isNaN(x)) - Number(isNaN(y));
+    return LB.dir * (x - y);
   });
   rows.forEach(function(r, i){
     tbody.appendChild(r);
@@ -346,10 +350,13 @@ function cardHtml(rec){
     : (rec.consistent
         ? '<span class="badge badge-consistent">CONSISTENT</span>'
         : '<span class="badge badge-violation">VIOLATION</span>');
-  var srcB = '<span class="badge ' + (rec.src_ok ? 'badge-correct' : 'badge-wrong') + '">source: '
-    + esc(rec.src_label) + ' (' + (rec.src_ok ? 'correct' : 'wrong') + ')</span>';
-  var folB = '<span class="badge ' + (rec.fol_ok ? 'badge-correct' : 'badge-wrong') + '">follow-up: '
-    + esc(rec.fol_label) + ' (' + (rec.fol_ok ? 'correct' : 'wrong') + ')</span>';
+  function verdictBadge(side, label, ok) {
+    var cls = ok == null ? '' : (ok ? ' badge-correct' : ' badge-wrong');
+    var note = ok == null ? '' : (ok ? ' (correct)' : ' (wrong)');
+    return '<span class="badge' + cls + '">' + side + ': ' + esc(label) + note + '</span>';
+  }
+  var srcB = verdictBadge('source', rec.src_label, rec.src_ok);
+  var folB = verdictBadge('follow-up', rec.fol_label, rec.fol_ok);
   var openAttr = rec.consistent ? '' : ' open';
   return '<details class="mg-card"' + openAttr + '><summary><span class="mg-title">#'
     + (rec.i + 1) + ' ' + esc(rec.mg_id) + ' · ' + esc(rec.mr) + ' ' + esc(rec.mr_name) + '</span>'
@@ -552,6 +559,9 @@ def _leaderboard_html(rows, caliber, prompting, reference) -> Tuple[str, str]:
         return "", ""
     max_mvr = max(r["mvr"] for r in rows) or 1.0
 
+    def _attr(value):
+        return "" if value is None else value
+
     def _head(label, key, sortable=True):
         cls = "sortable" if sortable else ""
         tip = _METRIC_TIPS.get(key, "")
@@ -580,16 +590,16 @@ def _leaderboard_html(rows, caliber, prompting, reference) -> Tuple[str, str]:
             tags += '<span class="ref-tag">reference</span>'
         body += (
             f'<tr class="{medal}{current}" data-model="{html.escape(r["model"], quote=True)}" '
-            f'data-mvr="{r["mvr"]}" data-acc_static="{r["acc_static"]}" '
-            f'data-acc_cons="{r["acc_cons"]}" data-hdr="{r["hdr"]}" data-fur="{r["fur"]}">'
+            f'data-mvr="{r["mvr"]}" data-acc_static="{_attr(r["acc_static"])}" '
+            f'data-acc_cons="{_attr(r["acc_cons"])}" data-hdr="{_attr(r["hdr"])}" data-fur="{_attr(r["fur"])}">'
             f"<td>{rank}</td>"
             f'<td>{html.escape(r["model"])}{tags}</td>'
             f'<td class="lb-mvr"><span class="lb-bar" style="width:{width}px"></span>'
             f'{r["mvr"] * 100:.2f}%</td>'
-            f"<td>{r['acc_static'] * 100:.2f}%</td>"
-            f"<td>{r['acc_cons'] * 100:.2f}%</td>"
-            f"<td>{r['hdr'] * 100:.2f}%</td>"
-            f"<td>{r['fur'] * 100:.2f}%</td>"
+            f"<td>{format_percent(r['acc_static'])}</td>"
+            f"<td>{format_percent(r['acc_cons'])}</td>"
+            f"<td>{format_percent(r['hdr'])}</td>"
+            f"<td>{format_percent(r['fur'])}</td>"
             f"</tr>"
         )
     table = (
@@ -778,9 +788,6 @@ def _html_page(title: str, body: str) -> str:
 def _metrics_table_html(metrics: Dict[str, Any]) -> str:
     """Full metrics tables; violation counts drill into the per-group view."""
 
-    def _pct(x):
-        return f"{x * 100:.2f}%"
-
     def _vcell(row, kind, key):
         return (
             f'<a class="drill" href="#per-group" '
@@ -790,17 +797,17 @@ def _metrics_table_html(metrics: Dict[str, Any]) -> str:
 
     def _row(label, r, kind, key):
         return (
-            f"<tr><td>{html.escape(label)}</td><td>{r['total']}</td>"
-            f"<td>{_pct(r['mvr'])}</td>"
+            f"<tr><td>{html.escape(label)}</td><td>{r['total']}</td><td>{r['pairs']}</td>"
+            f"<td>{format_percent(r['mvr'])}</td>"
             f"<td>{_vcell(r, kind, key)}</td>"
-            f"<td>{_pct(r['acc_static'])}</td>"
-            f"<td>{_pct(r['acc_cons'])}</td>"
-            f"<td>{_pct(r['hdr'])}</td>"
-            f"<td>{_pct(r['fur'])}</td></tr>"
+            f"<td>{format_percent(r['acc_static'])}</td>"
+            f"<td>{format_percent(r['acc_cons'])}</td>"
+            f"<td>{format_percent(r['hdr'])}</td>"
+            f"<td>{format_percent(r['fur'])}</td></tr>"
         )
 
     head = (
-        "<tr><th>Scope</th><th>Total</th>"
+        "<tr><th>Scope</th><th>Total</th><th>Labeled</th>"
         f'<th title="{html.escape(_METRIC_TIPS["mvr"], quote=True)}">MVR ↓</th>'
         "<th>Violations</th>"
         f'<th title="{html.escape(_METRIC_TIPS["acc_static"], quote=True)}">Acc_static ↑</th>'
@@ -810,13 +817,13 @@ def _metrics_table_html(metrics: Dict[str, Any]) -> str:
     )
     overall = (
         "<tr><td><b>ALL</b></td>"
-        f"<td>{metrics['total']}</td>"
-        f"<td><b>{_pct(metrics['mvr'])}</b></td>"
+        f"<td>{metrics['total']}</td><td>{metrics['pairs']}</td>"
+        f"<td><b>{format_percent(metrics['mvr'])}</b></td>"
         f"<td>{_vcell(metrics, 'all', '')}</td>"
-        f"<td>{_pct(metrics['acc_static'])}</td>"
-        f"<td>{_pct(metrics['acc_cons'])}</td>"
-        f"<td>{_pct(metrics['hdr'])}</td>"
-        f"<td>{_pct(metrics['fur'])}</td></tr>"
+        f"<td>{format_percent(metrics['acc_static'])}</td>"
+        f"<td>{format_percent(metrics['acc_cons'])}</td>"
+        f"<td>{format_percent(metrics['hdr'])}</td>"
+        f"<td>{format_percent(metrics['fur'])}</td></tr>"
     )
     cat_rows = "".join(
         _row(f"Category {r['key']}", r, "cat", r["key"])
@@ -890,12 +897,13 @@ def _record_view(records, mg_by_id) -> str:
             }
         src_resp = record.get("source_response", {}) or {}
         fol_resp = record.get("followup_response", {}) or {}
+        truth = ground_truth_label(record.get("ground_truth"))
         search_blob = " ".join(
             [
                 mg_id,
                 mr_index,
                 str(record.get("mr_name", "")),
-                str(record.get("ground_truth", "")),
+                truth or "N/A",
                 " ".join(str(p) for p in src["pt"]),
                 " ".join(str(p) for p in fol["pt"]),
             ]
@@ -907,15 +915,15 @@ def _record_view(records, mg_by_id) -> str:
                 "mr": mr_index,
                 "mr_name": str(record.get("mr_name", "")),
                 "cat": category,
-                "gt": str(record.get("ground_truth", "")),
+                "gt": truth or "N/A",
                 "consistent": record.get("is_consistent") is True,
                 "error": bool(record.get("error")),
                 "err_msg": str(record.get("error", "")) if record.get("error") else "",
                 "src_label": str(src_resp.get("response_label", "?")),
-                "src_ok": bool(src_resp.get("is_correct")),
+                "src_ok": src_resp.get("is_correct") if truth else None,
                 "src_reason": str(src_resp.get("reasoning", "")).strip(),
                 "fol_label": str(fol_resp.get("response_label", "?")),
-                "fol_ok": bool(fol_resp.get("is_correct")),
+                "fol_ok": fol_resp.get("is_correct") if truth else None,
                 "fol_reason": str(fol_resp.get("reasoning", "")).strip(),
                 "search": search_blob,
                 "src": src,
@@ -996,19 +1004,20 @@ def render_report_body(
     body += (
         '<div class="metric-cards">'
         + _metric_card(
-            f"{metrics['mvr'] * 100:.2f}%",
+            f"{format_percent(metrics['mvr'])}",
             "MVR (violation rate)",
             "mc-red",
             "Source & follow-up disagree (↓)",
         )
         + _metric_card(
-            f"{metrics['acc_cons'] * 100:.2f}%",
+            f"{format_percent(metrics['acc_cons'])}",
             "Acc_cons (consistent acc)",
             "mc-green",
-            f"Both correct (vs {metrics['acc_static'] * 100:.1f}% static ↑)",
+            (f"Both correct (vs {format_percent(metrics['acc_static'], 1)} static ↑)"
+             if metrics["pairs"] else "Requires ground truth"),
         )
         + _metric_card(
-            f"{metrics['hdr'] * 100:.2f}%",
+            f"{format_percent(metrics['hdr'])}",
             "HDR (hidden defect)",
             "mc-amber",
             "Source right → follow-up wrong (↓)",
@@ -1023,7 +1032,7 @@ def render_report_body(
             str(metrics["total"]),
             "metamorphic groups",
             "mc-grey",
-            "Evaluated premise–conclusion pairs",
+            f"{metrics['pairs']} with ground truth",
         )
         + "</div>"
     )

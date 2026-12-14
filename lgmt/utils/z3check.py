@@ -14,7 +14,7 @@ import re
 
 import z3
 
-__all__ = ["TranslationError", "FOLContext", "check_equivalence", "check_entailment_equivalence"]
+__all__ = ["TranslationError", "FOLContext", "check_equivalence", "check_entailment_equivalence", "entailment_label"]
 
 
 class TranslationError(Exception):
@@ -253,6 +253,34 @@ def check_equivalence(
     if result == z3.sat:
         return "not_equivalent"
     return "unknown"
+
+
+def entailment_label(premises, conclusion, timeout_ms: int = 5000) -> str:
+    """Classify a case by checking both polarities under the same premises.
+
+    Logical Unknown requires two satisfiable branches. Solver uncertainty
+    and contradictory premises cannot certify a registration example.
+    """
+    ctx = FOLContext()
+    solver = z3.Solver()
+    solver.set(timeout=timeout_ms)
+    try:
+        solver.add(_conjoin([ctx.parse(t) for t in premises]))
+        query = ctx.parse(conclusion)
+    except TranslationError as exc:
+        raise ValueError(f"Z3 translation failed: {exc}") from exc
+
+    positive = solver.check(query)
+    negative = solver.check(z3.Not(query))
+    if z3.unknown in (positive, negative):
+        raise ValueError("Z3 could not decide entailment")
+    if positive == negative == z3.unsat:
+        raise ValueError("Z3 found contradictory premises")
+    if negative == z3.unsat:
+        return "True"
+    if positive == z3.unsat:
+        return "False"
+    return "Unknown"
 
 
 def check_entailment_equivalence(

@@ -39,8 +39,8 @@ from lgmt.models import MockLLMClient
 from lgmt.models.openai_compat import OpenAICompatClient
 from lgmt.mrs import ALL_MRS
 from lgmt.utils.io import load_inference_records, load_metamorphic_groups
-from lgmt.utils.labels import canonical_label
-from lgmt.utils.metrics import compute_metrics, format_metrics_table
+from lgmt.utils.labels import ground_truth_label
+from lgmt.utils.metrics import compute_metrics, format_metrics_table, format_percent
 from lgmt.utils.report import (
     _CSS as REPORT_CSS,
     _JS as REPORT_JS,
@@ -567,44 +567,29 @@ def execute_custom_workflow(
 # --------------------------------------------------------------------- #
 # Legacy/Gradio helper wrappers (backward-compatible signatures)
 # --------------------------------------------------------------------- #
+_METRIC_HEADER = ["scope", "total", "labeled", "MVR", "acc_src", "acc_cons", "HDR", "FUR"]
+
+
 def _metrics_rows(metrics: Dict[str, Any]) -> List[List[Any]]:
-    header = ["scope", "total", "MVR", "acc_src", "acc_cons", "HDR", "FUR"]
-    rows = [
-        header,
-        [
-            "ALL",
-            metrics["total"],
-            f"{metrics['mvr'] * 100:.2f}%",
-            f"{metrics['acc_static'] * 100:.2f}%",
-            f"{metrics['acc_cons'] * 100:.2f}%",
-            f"{metrics['hdr'] * 100:.2f}%",
-            f"{metrics['fur'] * 100:.2f}%",
-        ],
-    ]
-    for row in metrics.get("per_category", []):
-        rows.append(
-            [
-                f"category {row['key']}",
-                row["total"],
-                f"{row['mvr'] * 100:.2f}%",
-                f"{row['acc_static'] * 100:.2f}%",
-                f"{row['acc_cons'] * 100:.2f}%",
-                f"{row['hdr'] * 100:.2f}%",
-                f"{row['fur'] * 100:.2f}%",
-            ]
-        )
+    def row(scope, values):
+        rates = ("mvr", "acc_static", "acc_cons", "hdr", "fur")
+        return [scope, values["total"], values["pairs"],
+                *(format_percent(values[key]) for key in rates)]
+
+    rows = [_METRIC_HEADER.copy(), row("ALL", metrics)]
+    rows.extend(row(f"category {r['key']}", r) for r in metrics.get("per_category", []))
     return rows
 
 
 def _violation_rows(records: List[Dict[str, Any]]) -> List[List[str]]:
     rows = [["mg_id", "mr", "ground truth", "source verdict", "follow-up verdict"]]
     for r in records:
-        if r.get("is_consistent"):
+        if r.get("is_consistent") is not False or r.get("error") or not r.get("is_valid", True):
             continue
         src = (r.get("source_response") or {}).get("response_label", "?")
         fol = (r.get("followup_response") or {}).get("response_label", "?")
         rows.append(
-            [str(r.get("mg_id", "")), str(r.get("mr_index", "")), str(r.get("ground_truth", "")), src, fol]
+            [str(r.get("mg_id", "")), str(r.get("mr_index", "")), ground_truth_label(r.get("ground_truth")) or "N/A", src, fol]
         )
     if len(rows) == 1:
         rows.append(["(no violations)", "", "", "", ""])
@@ -639,7 +624,7 @@ def run_user_model(
     prompting: str,
     realize: bool,
 ):
-    empty = [["scope", "total", "MVR", "acc_src", "acc_cons", "HDR", "FUR"]]
+    empty = [_METRIC_HEADER.copy()]
     no_violations = [["mg_id", "mr", "ground truth", "source verdict", "follow-up verdict"]]
     try:
         state = execute_custom_workflow(
@@ -869,8 +854,8 @@ function registerCustomMr(){
       info.index + '" checked> ' + info.index + ' (Custom)';
     box.appendChild(lab);
     status.className = 'mr-status ok';
-    status.textContent = '✓ Z3 Equivalence Verified (' + info.verified_count + '/' +
-      info.tested + ' test formulas) · Registered ' + info.index + ': ' + info.name;
+    status.textContent = '✓ Z3 checks passed (' + info.verified_count + '/' +
+      info.tested + ' applicable examples) · Registered ' + info.index + ': ' + info.name;
   })
   .catch(function(err){
     status.className = 'mr-status error';
@@ -1052,7 +1037,7 @@ def _render_studio_page() -> str:
                 </div>
                 <div class="studio-badges">
                     <span class="studio-pill">20 FOL Metamorphic Relations</span>
-                    <span class="studio-pill">Z3-Verified AST Rewriting</span>
+                    <span class="studio-pill">AST Rewriting with Z3 Checks</span>
                     <span class="studio-pill">3,091-Group Benchmark</span>
                 </div>
             </div>
@@ -1217,7 +1202,7 @@ def _render_studio_page() -> str:
 
             <div id="mr-drawer" style="display:none;margin-top:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:14px 16px;">
                 <div style="font-size:12px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;margin-bottom:10px;">
-                    ⚠️ Executes Python locally — only paste code you trust. Every registered MR is verified for logical equivalence with Z3 before use.
+                    ⚠️ Executes Python locally — only paste code you trust. Z3 checks each custom MR on applicable examples at registration.
                 </div>
                 <div class="wf-field">
                     <label>Custom Metamorphic Relation (subclass of MetamorphicRelation)</label>
