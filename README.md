@@ -15,6 +15,7 @@
 </p>
 
 <p align="center">
+  <a href="https://zhouzenghui.site/lgmt/">Project website</a> ·
   <a href="https://youtu.be/gou4opptu1U">▶ 4-minute demo</a> ·
   <a href="https://zhouzenghui.site/lgmt-tool/">Documentation</a> ·
   <a href="https://github.com/MaxwelsDonc/lgmt-tool">GitHub</a> ·
@@ -23,10 +24,15 @@
 
 ---
 
-LGMT is the tool companion of *“LGMT: Logic-Grounded Metamorphic Testing for
-Evaluating the Reasoning Reliability of LLMs”* (Knowledge-Based Systems, in
-press). It packages that study's methodology into an extensible testing
-pipeline.
+[Explore recorded examples](https://zhouzenghui.site/lgmt/#demo) or
+[compare six models across four prompting strategies](https://zhouzenghui.site/lgmt/#benchmark)
+in your browser. No installation or API key is needed. To test your own
+model, start with [Web Studio](#web-studio).
+
+The [ICSE 2027 tool demonstration](https://arxiv.org/abs/2610.32627)
+introduces the CLI, Web Studio, and diagnostic reports. The companion
+[Knowledge-Based Systems study](https://doi.org/10.1016/j.knosys.2026.116324)
+describes the metamorphic relations and benchmark evaluation.
 
 **Contents:**
 [Quickstart](#quickstart) ·
@@ -423,14 +429,26 @@ before making larger changes, and run `pytest` locally before submitting.
 
 ## Citation
 
+Use the tool preprint for the software and the journal article for the methodology and benchmark.
+
 ```bibtex
+@misc{zhou2026lgmttool,
+  title = {{LGMT}: A Tool for Testing the Logical Reasoning Reliability of {LLMs}},
+  author = {Zhou, Zenghui and Fang, Xiaoke and Zheng, Zheng},
+  year = {2026},
+  eprint = {2610.32627},
+  archivePrefix = {arXiv},
+  url = {https://arxiv.org/abs/2610.32627}
+}
+
 @article{zhou2026lgmt,
-  author  = {Zhou, Zenghui and others},
-  title   = {LGMT: Logic-Grounded Metamorphic Testing for Evaluating the
-             Reasoning Reliability of {LLMs}},
+  title = {{LGMT}: Logic-Grounded Metamorphic Testing for evaluating the reasoning reliability of {LLMs}},
+  author = {Zhou, Zenghui and Li, Man and Fang, Xiaoke and Zhou, Xinyi and Lin, Weibin and Zheng, Zheng},
   journal = {Knowledge-Based Systems},
-  year    = {2026},
-  note    = {in press},
+  volume = {348},
+  pages = {116324},
+  year = {2026},
+  doi = {10.1016/j.knosys.2026.116324}
 }
 ```
 
